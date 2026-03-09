@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SiC Digital Twin — Petrol-C to MOSFET</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #0a0e1a; color: #e0e0e0; }
+
+.header {
+  background: linear-gradient(135deg, #0d1b3e 0%, #1a237e 40%, #0d47a1 100%);
+  padding: 2rem 3rem;
+  text-align: center;
+  border-bottom: 3px solid #2196F3;
+  position: relative;
+  overflow: hidden;
+}
+.header::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(90deg, transparent, transparent 100px, rgba(33,150,243,0.03) 100px, rgba(33,150,243,0.03) 101px);
+}
+.header h1 { font-size: 2.2rem; font-weight: 800; color: #fff; position: relative; letter-spacing: -0.5px; }
+.header h1 span { color: #64B5F6; }
+.header p { color: #90CAF9; font-size: 1rem; margin-top: 0.5rem; position: relative; }
+
+.kpi-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1rem;
+  padding: 1.5rem 2rem;
+  background: #0d1220;
+}
+.kpi {
+  background: linear-gradient(135deg, #141e30, #1a2740);
+  border-radius: 12px;
+  padding: 1.2rem;
+  text-align: center;
+  border: 1px solid #1e3a5f;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.kpi:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(33,150,243,0.2); }
+.kpi .value { font-size: 1.8rem; font-weight: 800; color: #64B5F6; }
+.kpi .label { font-size: 0.75rem; color: #78909C; margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 1px; }
+.kpi .delta { font-size: 0.8rem; color: #4CAF50; margin-top: 0.2rem; }
+.kpi .delta.negative { color: #F44336; }
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  background: #0d1220;
+  padding: 0 1rem;
+  border-bottom: 2px solid #1e3a5f;
+  overflow-x: auto;
+}
+.tab {
+  padding: 0.8rem 1.2rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #78909C;
+  border-bottom: 3px solid transparent;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.tab:hover { color: #64B5F6; background: rgba(33,150,243,0.05); }
+.tab.active { color: #64B5F6; border-bottom-color: #2196F3; background: rgba(33,150,243,0.08); }
+
+.content { padding: 2rem; min-height: 80vh; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+.card {
+  background: linear-gradient(135deg, #141e30, #1a2740);
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid #1e3a5f;
+}
+.card h3 { color: #64B5F6; font-size: 1.2rem; margin-bottom: 1rem; border-bottom: 1px solid #1e3a5f; padding-bottom: 0.5rem; }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+
+.metric {
+  background: #0d1830;
+  border-radius: 8px;
+  padding: 1rem;
+  text-align: center;
+  border-left: 3px solid #2196F3;
+}
+.metric .val { font-size: 1.4rem; font-weight: 700; color: #fff; }
+.metric .lbl { font-size: 0.75rem; color: #78909C; margin-top: 0.2rem; }
+
+.chart-container { position: relative; height: 380px; margin: 1rem 0; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+th, td {
+  padding: 0.7rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #1e3a5f;
+  font-size: 0.9rem;
+}
+th { color: #64B5F6; font-weight: 600; background: #0d1830; }
+tr:hover { background: rgba(33,150,243,0.05); }
+
+.equation {
+  background: #0d1830;
+  border-radius: 8px;
+  padding: 1rem 1.5rem;
+  margin: 0.8rem 0;
+  font-family: 'Courier New', monospace;
+  color: #81D4FA;
+  font-size: 0.95rem;
+  border-left: 3px solid #9C27B0;
+  overflow-x: auto;
+}
+
+.process-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+}
+.flow-node {
+  background: linear-gradient(135deg, #1a237e, #283593);
+  border-radius: 10px;
+  padding: 0.8rem 1.2rem;
+  text-align: center;
+  min-width: 100px;
+  border: 2px solid #3F51B5;
+  transition: all 0.3s;
+  cursor: pointer;
+}
+.flow-node:hover { transform: scale(1.05); box-shadow: 0 4px 20px rgba(63,81,181,0.4); }
+.flow-node .fname { font-size: 0.75rem; font-weight: 700; color: #C5CAE9; }
+.flow-node .fval { font-size: 0.85rem; color: #fff; margin-top: 0.3rem; }
+.flow-arrow { color: #3F51B5; font-size: 1.5rem; }
+
+.badge {
+  display: inline-block;
+  padding: 0.2rem 0.8rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.badge-green { background: #1b5e20; color: #81C784; }
+.badge-blue { background: #0d47a1; color: #64B5F6; }
+.badge-orange { background: #e65100; color: #FFB74D; }
+.badge-red { background: #b71c1c; color: #EF9A9A; }
+.badge-purple { background: #4a148c; color: #CE93D8; }
+
+.footer {
+  text-align: center;
+  padding: 2rem;
+  color: #546E7A;
+  font-size: 0.8rem;
+  border-top: 1px solid #1e3a5f;
+}
+
+@media (max-width: 900px) {
+  .kpi-bar { grid-template-columns: repeat(3, 1fr); }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .header h1 { font-size: 1.5rem; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>⚡ <span>SiC Digital Twin</span> — Petrol-C to MOSFET</h1>
+  <p>Interactive simulation of the complete petroleum coke → SiC wafer → power MOSFET manufacturing chain</p>
+</div>
+
+<div class="kpi-bar">
+  <div class="kpi">
+    <div class="value">4,003</div>
+    <div class="label">Feedstock (ppm)</div>
+    <div class="delta">C = 98.5%</div>
+  </div>
+  <div class="kpi">
+    <div class="value">418</div>
+    <div class="label">After Acid (ppm)</div>
+    <div class="delta">-89.6%</div>
+  </div>
+  <div class="kpi">
+    <div class="value">0.0</div>
+    <div class="label">After Halogen (ppm)</div>
+    <div class="delta">-100.0%</div>
+  </div>
+  <div class="kpi">
+    <div class="value">6N</div>
+    <div class="label">Purity Grade</div>
+    <div class="delta">0.0000 ppm</div>
+  </div>
+  <div class="kpi">
+    <div class="value">350</div>
+    <div class="label">kWh / Wafer</div>
+    <div class="delta">350 kWh baseline</div>
+  </div>
+  <div class="kpi">
+    <div class="value">$-73.1M</div>
+    <div class="label">NPV (15yr)</div>
+    <div class="delta">IRR 7.35%</div>
+  </div>
+</div>
+
+<div class="tabs" id="tabBar">
+  <div class="tab active" onclick="showTab(0)">🔬 Overview</div>
+  <div class="tab" onclick="showTab(1)">M1: Feedstock</div>
+  <div class="tab" onclick="showTab(2)">M2: Acid Leach</div>
+  <div class="tab" onclick="showTab(3)">M3: Halogen</div>
+  <div class="tab" onclick="showTab(4)">M4: Thermal</div>
+  <div class="tab" onclick="showTab(5)">M5: Acheson</div>
+  <div class="tab" onclick="showTab(6)">M6: Sublimation</div>
+  <div class="tab" onclick="showTab(7)">M7: PVT Growth</div>
+  <div class="tab" onclick="showTab(8)">M8: Wafer/CMP</div>
+  <div class="tab" onclick="showTab(9)">M9: Device</div>
+  <div class="tab" onclick="showTab(10)">M10: Economics</div>
+  <div class="tab" onclick="showTab(11)">🧬 Impurity</div>
+</div>
+
+<div class="content">
+
+<!-- TAB 0: OVERVIEW -->
+<div class="panel active" id="panel0">
+  <div class="card">
+    <h3>Process Flow — Petrol-C → SiC MOSFET</h3>
+    <div class="process-flow">
+      <div class="flow-node" style="border-color:#8BC34A"><div class="fname">FEEDSTOCK</div><div class="fval">4,003 ppm</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#4CAF50"><div class="fname">M2: ACID LEACH</div><div class="fval">418 ppm</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#009688"><div class="fname">M3: HALOGEN</div><div class="fval">0.0 ppm</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#00BCD4"><div class="fname">M4: THERMAL</div><div class="fval">X=1.00</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#2196F3"><div class="fname">M5: ACHESON</div><div class="fval">SiO₂+3C→SiC</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#3F51B5"><div class="fname">M6: SUBLIMATION</div><div class="fval">6N</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#673AB7"><div class="fname">M7: PVT</div><div class="fval">40mm boule</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#9C27B0"><div class="fname">M8: WAFER</div><div class="fval">80 wafers</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node" style="border-color:#E91E63"><div class="fname">M9: MOSFET</div><div class="fval">BFOM 157.9x</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Stage Summary</h3>
+    <table>
+      <tr><th>Stage</th><th>Input</th><th>Output</th><th>Key Metric</th></tr>
+      <tr><td>M1: Feedstock</td><td>Calcined Coke</td><td>4,003 ppm</td><td>$350/ton</td></tr>
+      <tr><td>M2: Acid Leach</td><td>4,003 ppm</td><td>418 ppm</td><td>89.6% removal</td></tr>
+      <tr><td>M3: Halogen</td><td>418 ppm</td><td>0.0 ppm</td><td>100.0% removal</td></tr>
+      <tr><td>M4: Thermal</td><td>Purified C</td><td>X=1.00</td><td>0.6 kWh</td></tr>
+      <tr><td>M5: Acheson</td><td>C + SiO₂</td><td>SiC powder</td><td>T_max=763.9°C</td></tr>
+      <tr><td>M6: Sublimation</td><td>0.0 ppm</td><td>0.0000 ppm</td><td>6N</td></tr>
+      <tr><td>M7: PVT Growth</td><td>5N SiC</td><td>40mm boule</td><td>2.0 mm/h</td></tr>
+      <tr><td>M8: Wafering</td><td>Boule</td><td>80 wafers</td><td>Ra=6.0nm</td></tr>
+      <tr><td>M9: Device</td><td>SiC Wafer</td><td>SiC MOSFET</td><td>BFOM 157.9x Si</td></tr>
+      <tr><td>M10: Economics</td><td>—</td><td>—</td><td>NPV $-73.1M</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- TAB 1: FEEDSTOCK -->
+<div class="panel" id="panel1">
+  <div class="card">
+    <h3>M1: Feedstock Characterization</h3>
+    <div class="grid-2">
+      <div>
+        <table>
+          <tr><th>Grade</th><th>Carbon %</th><th>Impurity (ppm)</th><th>Price ($/ton)</th><th>Stages to 5N</th></tr>
+          <tr><td>Green Coke</td><td>88.0</td><td>10,313</td><td>$80</td><td>4</td></tr>
+          <tr><td>Calcined Coke ✅</td><td>98.5</td><td>4,003</td><td>$350</td><td>3</td></tr>
+          <tr><td>Needle Coke</td><td>99.5</td><td>1,321</td><td>$1500</td><td>3</td></tr>
+        </table>
+        <div class="equation">C_n = C₀ · (1 − r)ⁿ → stages = ⌈ln(C_target/C₀) / ln(1−r)⌉</div>
+      </div>
+      <div>
+        <div class="chart-container"><canvas id="chartFeedstock"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: ACID LEACH -->
+<div class="panel" id="panel2">
+  <div class="card">
+    <h3>M2: Acid Leaching — Shrinking Core Model</h3>
+    <div class="equation">t/τ = 1 − 3(1−X)^{2/3} + 2(1−X) &nbsp;&nbsp;|&nbsp;&nbsp; τ = ρ_s R² / (6 D_eff C_acid) &nbsp;&nbsp;|&nbsp;&nbsp; D_eff(T) = D₀ exp(−E_a/RT)</div>
+    <div class="grid-4">
+      <div class="metric"><div class="val">4,003</div><div class="lbl">Input (ppm)</div></div>
+      <div class="metric"><div class="val">418</div><div class="lbl">Output (ppm)</div></div>
+      <div class="metric"><div class="val">89.6%</div><div class="lbl">Removal</div></div>
+      <div class="metric"><div class="val">2</div><div class="lbl">Stages (HCl/HF)</div></div>
+    </div>
+    <div class="chart-container"><canvas id="chartAcid"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 3: HALOGEN -->
+<div class="panel" id="panel3">
+  <div class="card">
+    <h3>M3: Halogen Purification — Thermodynamic & Kinetic</h3>
+    <div class="equation">ΔG(T) = ΔH − T·ΔS &nbsp;&nbsp;|&nbsp;&nbsp; r_i = A_i exp(−E_a,i/RT) · P_Cl₂^α · (1−X)^β</div>
+    <div class="grid-4">
+      <div class="metric"><div class="val">418</div><div class="lbl">Input (ppm)</div></div>
+      <div class="metric"><div class="val">0.00</div><div class="lbl">Output (ppm)</div></div>
+      <div class="metric"><div class="val">Cl₂</div><div class="lbl">Gas Type</div></div>
+      <div class="metric"><div class="val">1800°C</div><div class="lbl">Temperature</div></div>
+    </div>
+    <div class="chart-container"><canvas id="chartHalogen"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 4: THERMAL -->
+<div class="panel" id="panel4">
+  <div class="card">
+    <h3>M4: Thermal Treatment — Pyrolysis & Avrami Crystallization</h3>
+    <div class="equation">dα/dt = A exp(−E_a/RT)(1−α)^n &nbsp;&nbsp;|&nbsp;&nbsp; X(t) = 1 − exp(−k(T)·t^n) &nbsp;&nbsp;|&nbsp;&nbsp; k(T) = k₀ exp(−E_a/RT)</div>
+    <div class="grid-3">
+      <div class="metric"><div class="val">100.0%</div><div class="lbl">Volatile Removal</div></div>
+      <div class="metric"><div class="val">1.000</div><div class="lbl">Crystallinity</div></div>
+      <div class="metric"><div class="val">0.6</div><div class="lbl">Energy (kWh)</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 5: ACHESON -->
+<div class="panel" id="panel5">
+  <div class="card">
+    <h3>M5: Acheson SiC Synthesis</h3>
+    <div class="equation">SiO₂ + 3C → SiC + 2CO &nbsp;&nbsp; ΔH = +618.5 kJ/mol &nbsp;&nbsp;|&nbsp;&nbsp; r = k₀ exp(−E_a/RT) · a_SiO₂ · x_C³</div>
+    <div class="grid-4">
+      <div class="metric"><div class="val">763.9°C</div><div class="lbl">T_max</div></div>
+      <div class="metric"><div class="val">0.0%</div><div class="lbl">SiC Zone</div></div>
+      <div class="metric"><div class="val">2.2</div><div class="lbl">CO₂ kg/kg SiC</div></div>
+      <div class="metric"><div class="val">1573°C</div><div class="lbl">Equilibrium T</div></div>
+    </div>
+    <div class="chart-container"><canvas id="chartAcheson"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 6: SUBLIMATION -->
+<div class="panel" id="panel6">
+  <div class="card">
+    <h3>M6: Sublimation Purification — Hertz-Knudsen & BPS</h3>
+    <div class="equation">J = α(P_eq−P)/√(2πMRT) &nbsp;&nbsp;|&nbsp;&nbsp; k_eff = k₀/[k₀+(1−k₀)exp(−vδ/D)] &nbsp;&nbsp;|&nbsp;&nbsp; C_n = C₀ · ∏k_eff</div>
+    <div class="grid-4">
+      <div class="metric"><div class="val">0.00</div><div class="lbl">Input (ppm)</div></div>
+      <div class="metric"><div class="val">0.000000</div><div class="lbl">Output (ppm)</div></div>
+      <div class="metric"><div class="val">6N</div><div class="lbl">Purity Grade</div></div>
+      <div class="metric"><div class="val">150.0</div><div class="lbl">kWh/kg</div></div>
+    </div>
+    <div class="chart-container"><canvas id="chartSublimation"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 7: PVT GROWTH -->
+<div class="panel" id="panel7">
+  <div class="card">
+    <h3>M7: PVT Crystal Growth — 4H-SiC</h3>
+    <div class="equation">v = v_pf·ΔT + v_P·(P−20) &nbsp;&nbsp;|&nbsp;&nbsp; σ = E·α·ΔT/(1−ν) &nbsp;&nbsp;|&nbsp;&nbsp; BPD = BPD₀·(v/v_ref)^1.5·(σ/σ_ref)^2.0</div>
+    <div class="grid-4">
+      <div class="metric"><div class="val">2.00</div><div class="lbl">Growth (mm/h)</div></div>
+      <div class="metric"><div class="val">40</div><div class="lbl">Boule (mm)</div></div>
+      <div class="metric"><div class="val">80</div><div class="lbl">Wafers</div></div>
+      <div class="metric"><div class="val">244</div><div class="lbl">Stress (MPa)</div></div>
+    </div>
+    <div class="chart-container"><canvas id="chartPVT"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 8: WAFERING -->
+<div class="panel" id="panel8">
+  <div class="card">
+    <h3>M8: Wafering & CMP</h3>
+    <div class="equation">n_wafers = ⌊L/(t+kerf)⌋ &nbsp;&nbsp;|&nbsp;&nbsp; MRR = k_p·P·V &nbsp;&nbsp;|&nbsp;&nbsp; Ra(t) = (Ra₀−Ra∞)exp(−kt) + Ra∞</div>
+    <div class="grid-4">
+      <div class="metric"><div class="val">80</div><div class="lbl">Wafers</div></div>
+      <div class="metric"><div class="val">30.0%</div><div class="lbl">Kerf Loss</div></div>
+      <div class="metric"><div class="val">6.0nm</div><div class="lbl">Roughness</div></div>
+      <div class="metric"><div class="val">❌</div><div class="lbl">Epi-Ready</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 9: DEVICE -->
+<div class="panel" id="panel9">
+  <div class="card">
+    <h3>M9: SiC Power Device Performance</h3>
+    <div class="equation">BFOM = ε_r·ε₀·μ·E_c³ &nbsp;&nbsp;|&nbsp;&nbsp; P_cond = I²R_on &nbsp;&nbsp;|&nbsp;&nbsp; P_sw = ½V·I·(t_on+t_off)·f_sw</div>
+    <div class="grid-2">
+      <div>
+        <div class="chart-container"><canvas id="chartBFOM"></canvas></div>
+      </div>
+      <div>
+        <h4 style="color:#64B5F6;margin-bottom:0.5rem;">AIDC Power Savings (1000-rack DC)</h4>
+        <div class="grid-2">
+          <div class="metric"><div class="val">1600 kW</div><div class="lbl">Power Saved</div></div>
+          <div class="metric"><div class="val">14,016</div><div class="lbl">Annual MWh</div></div>
+          <div class="metric"><div class="val">$1,121,280</div><div class="lbl">Cost Saved/yr</div></div>
+          <div class="metric"><div class="val">5,466t</div><div class="lbl">CO₂ Reduced</div></div>
+        </div>
+        <div class="chart-container" style="height:250px;"><canvas id="chartDevices"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 10: ECONOMICS -->
+<div class="panel" id="panel10">
+  <div class="card">
+    <h3>M10: LCA & Techno-Economics</h3>
+    <div class="grid-2">
+      <div>
+        <h4 style="color:#64B5F6;">Energy Waterfall (kWh/wafer)</h4>
+        <div class="chart-container"><canvas id="chartEnergy"></canvas></div>
+      </div>
+      <div>
+        <h4 style="color:#64B5F6;">Regional COGS ($/wafer)</h4>
+        <div class="chart-container"><canvas id="chartRegional"></canvas></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <h4 style="color:#64B5F6;">NPV Over Project Lifetime</h4>
+        <div class="chart-container"><canvas id="chartNPV"></canvas></div>
+      </div>
+      <div>
+        <h4 style="color:#64B5F6;">CO₂ by Region (kg/wafer)</h4>
+        <div class="chart-container"><canvas id="chartCO2"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 11: IMPURITY TRACKER -->
+<div class="panel" id="panel11">
+  <div class="card">
+    <h3>🧬 Impurity Genealogy Tracker</h3>
+    <p style="color:#90CAF9;margin-bottom:1rem;">Track impurity concentrations through every processing stage</p>
+    <div class="chart-container" style="height:420px;"><canvas id="chartImpurity"></canvas></div>
+    <div class="chart-container" style="height:380px;"><canvas id="chartElements"></canvas></div>
+  </div>
+</div>
+
+</div>
+
+<div class="footer">
+  SiC Digital Twin v1.0 | SPMDL, Sungkyunkwan University | Based on Kwon et al., CChemE (2026)<br>
+  10 Modules · 3,852 Lines · Physics-Based Simulation
+</div>
+
+<script>
+const DATA = {"feedstock": {"grades": {"green_coke": {"carbon_pct": 88.0, "total_impurity_ppm": 10313, "sulfur_ppm": 40000, "price_per_ton": 80, "stages_to_5N": 4}, "calcined_coke": {"carbon_pct": 98.5, "total_impurity_ppm": 4003, "sulfur_ppm": 10000, "price_per_ton": 350, "stages_to_5N": 3}, "needle_coke": {"carbon_pct": 99.5, "total_impurity_ppm": 1321, "sulfur_ppm": 3000, "price_per_ton": 1500, "stages_to_5N": 3}}, "impurities": {"Fe": 300, "Al": 150, "Ti": 80, "Ca": 200, "V": 50, "Ni": 100, "B": 8, "N": 150, "Si": 2965}, "total_ppm": 4003}, "acid": {"initial": 4003, "final": 417.9, "removal": 89.6, "stages": [{"acid": "HCl_HF_mix", "temperature_C": 80, "time_s": 7200, "kinetic_conversion": 1.0, "tau_s": 736.5, "D_eff_m2_s": 2.0115916645942812e-12, "input_total_ppm": 4003, "output_impurities_ppm": {"Fe": 15.0, "Al": 15.0, "Ti": 12.0, "Ca": 20.0, "V": 7.5, "Ni": 20.0, "B": 6.0, "N": 142.5, "Si": 889.5}, "output_total_ppm": 1127.5, "removal_pct": 71.8, "conversions": {"Fe": 0.95, "Al": 0.9, "Ti": 0.85, "Ca": 0.9, "V": 0.85, "Ni": 0.8, "B": 0.25, "N": 0.05, "Si": 0.7}, "energy_kWh_per_kg": 0.022}, {"acid": "HCl_HF_mix", "temperature_C": 80, "time_s": 7200, "kinetic_conversion": 1.0, "tau_s": 736.5, "D_eff_m2_s": 2.0115916645942812e-12, "input_total_ppm": 1127.5, "output_impurities_ppm": {"Fe": 0.75, "Al": 1.5, "Ti": 1.8, "Ca": 2.0, "V": 1.13, "Ni": 4.0, "B": 4.5, "N": 135.38, "Si": 266.85}, "output_total_ppm": 417.9, "removal_pct": 62.9, "conversions": {"Fe": 0.95, "Al": 0.9, "Ti": 0.85, "Ca": 0.9, "V": 0.85, "Ni": 0.8, "B": 0.25, "N": 0.05, "Si": 0.7}, "energy_kWh_per_kg": 0.022}], "final_imp": {"Fe": 0.75, "Al": 1.5, "Ti": 1.8, "Ca": 2.0, "V": 1.13, "Ni": 4.0, "B": 4.5, "N": 135.38, "Si": 266.85}}, "halogen": {"input": 417.9, "output": 0.0, "removal": 100.0, "output_imp": {"Fe": 0.0, "Al": 0.0, "Ti": 0.0, "Ca": 0.0, "V": 0.0, "Ni": 0.0, "B": 0.0, "N": 0.0, "Si": 0.0}, "conversions": {"Fe": 1.0, "Al": 1.0, "Ti": 1.0, "Ca": 1.0, "V": 1.0, "Ni": 1.0, "B": 1.0, "N": 1.0, "Si": 1.0}, "feasibility": {"Fe": true, "Al": true, "Ti": true, "Ca": true, "V": true, "Ni": true, "B": true, "N": true, "Si": true}, "gibbs": {"Fe": -81.1, "Al": -322.2, "Ti": -363.0, "Ca": -192.7, "V": -178.0, "Ni": -49.6, "B": -181.7, "N": -54.9, "Si": -302.5}}, "thermal": {"volatile": 100.0, "crystallinity": 1.0, "energy": 0.6}, "acheson": {"T_max": 763.9, "T_center": 763.9, "sic_zone": 0.0, "yield": 0.35, "co2": 2.2, "eq_T": 1573.0, "T_field_r": [0.008, 0.024, 0.04, 0.056, 0.07200000000000001, 0.088, 0.10400000000000001, 0.12, 0.136, 0.15200000000000002, 0.168, 0.184, 0.2, 0.21600000000000003, 0.232, 0.248, 0.264, 0.28, 0.29600000000000004, 0.312, 0.328, 0.34400000000000003, 0.36, 0.376, 0.392, 0.40800000000000003, 0.42400000000000004, 0.44, 0.456, 0.47200000000000003, 0.488, 0.504, 0.52, 0.536, 0.552, 0.5680000000000001, 0.5840000000000001, 0.6, 0.616, 0.632, 0.648, 0.664, 0.68, 0.6960000000000001, 0.712, 0.728, 0.744, 0.76, 0.776, 0.792], "T_field_T": [763.9059844446614, 763.9059844446614, 737.1202248986422, 689.7056632759186, 623.4937193044566, 539.558408326858, 438.81308471351974, 358.51969576306965, 293.8102239873955, 241.32916669799408, 198.63619940624216, 163.88198338860985, 135.6202785942222, 112.69310725043312, 94.15729769060533, 79.23551263353198, 67.28227979459729, 57.75948620577191, 50.218000303703434, 44.28336703988725, 39.64429104795681, 36.04309670887511, 33.2676500880529, 31.144413897389427, 29.532423186476933, 28.318041314484276, 27.41039882044231, 26.737442541420137, 26.242535697969174, 25.881556351459494, 25.62044474540454, 25.433151578288403, 25.299940444013657, 25.205999193422883, 25.140317113971946, 25.09478764440479, 25.0634997380173, 25.04218478610261, 25.027790012116157, 25.018153255914626, 25.01175792472867, 25.00755047094259, 25.004805984881727, 25.00303031986573, 25.001889584518096, 25.001159855370588, 25.000691609450428, 25.000384689692737, 25.000170637671147, 25.0]}, "sublimation": {"initial": 0.0, "final": 0.0, "grade": "6N", "passes": [{"pass": 1, "total": 0.0}, {"pass": 2, "total": 0.0}, {"pass": 3, "total": 0.0}], "energy": 150.0}, "pvt": {"rate": 2.0, "boule": 40, "wafers": 80, "stress": 243.8, "defects": {"BPD_per_cm2": 1880350.3, "TSD_per_cm2": 188035.0, "MP_per_cm2": 0.1, "total_per_cm2": 2068385.4, "quality_grade": "Research"}, "sweep": [{"value": 20, "growth_rate": 0.4, "stress_MPa": 48.8, "BPD": 6727.3, "n_wafers": 80}, {"value": 25, "growth_rate": 0.5, "stress_MPa": 61.0, "BPD": 14690.2, "n_wafers": 80}, {"value": 30, "growth_rate": 0.6, "stress_MPa": 73.2, "BPD": 27807.6, "n_wafers": 80}, {"value": 35, "growth_rate": 0.7, "stress_MPa": 85.3, "BPD": 47695.4, "n_wafers": 80}, {"value": 40, "growth_rate": 0.8, "stress_MPa": 97.5, "BPD": 76111.2, "n_wafers": 80}, {"value": 45, "growth_rate": 0.9, "stress_MPa": 109.7, "BPD": 114943.0, "n_wafers": 80}, {"value": 50, "growth_rate": 1.0, "stress_MPa": 121.9, "BPD": 166201.1, "n_wafers": 80}, {"value": 55, "growth_rate": 1.1, "stress_MPa": 134.1, "BPD": 232010.8, "n_wafers": 80}, {"value": 60, "growth_rate": 1.2, "stress_MPa": 146.3, "BPD": 314606.8, "n_wafers": 80}, {"value": 65, "growth_rate": 1.3, "stress_MPa": 158.5, "BPD": 416327.9, "n_wafers": 80}, {"value": 70, "growth_rate": 1.4, "stress_MPa": 170.7, "BPD": 539612.4, "n_wafers": 80}, {"value": 75, "growth_rate": 1.5, "stress_MPa": 182.9, "BPD": 686994.4, "n_wafers": 80}, {"value": 80, "growth_rate": 1.6, "stress_MPa": 195.1, "BPD": 861100.2, "n_wafers": 80}, {"value": 85, "growth_rate": 1.7, "stress_MPa": 207.3, "BPD": 1064645.4, "n_wafers": 80}, {"value": 90, "growth_rate": 1.8, "stress_MPa": 219.5, "BPD": 1300431.7, "n_wafers": 80}, {"value": 95, "growth_rate": 1.9, "stress_MPa": 231.7, "BPD": 1571344.4, "n_wafers": 80}, {"value": 100, "growth_rate": 2.0, "stress_MPa": 243.8, "BPD": 1880350.3, "n_wafers": 80}, {"value": 105, "growth_rate": 2.1, "stress_MPa": 256.0, "BPD": 2230495.3, "n_wafers": 80}, {"value": 110, "growth_rate": 2.2, "stress_MPa": 268.2, "BPD": 2624902.4, "n_wafers": 80}, {"value": 115, "growth_rate": 2.3, "stress_MPa": 280.4, "BPD": 3066769.9, "n_wafers": 80}, {"value": 120, "growth_rate": 2.4, "stress_MPa": 292.6, "BPD": 3559369.9, "n_wafers": 80}, {"value": 125, "growth_rate": 2.5, "stress_MPa": 304.8, "BPD": 4106045.9, "n_wafers": 80}, {"value": 130, "growth_rate": 2.6, "stress_MPa": 317.0, "BPD": 4710212.4, "n_wafers": 80}, {"value": 135, "growth_rate": 2.7, "stress_MPa": 329.2, "BPD": 5375352.5, "n_wafers": 80}, {"value": 140, "growth_rate": 2.8, "stress_MPa": 341.4, "BPD": 6105017.1, "n_wafers": 80}, {"value": 145, "growth_rate": 2.9, "stress_MPa": 353.6, "BPD": 6902823.4, "n_wafers": 80}, {"value": 150, "growth_rate": 3.0, "stress_MPa": 365.8, "BPD": 7772454.1, "n_wafers": 80}, {"value": 155, "growth_rate": 3.1, "stress_MPa": 378.0, "BPD": 8717655.4, "n_wafers": 80}, {"value": 160, "growth_rate": 3.2, "stress_MPa": 390.2, "BPD": 9742237.1, "n_wafers": 80}, {"value": 165, "growth_rate": 3.3, "stress_MPa": 402.3, "BPD": 10850070.5, "n_wafers": 80}, {"value": 170, "growth_rate": 3.4, "stress_MPa": 414.5, "BPD": 12045088.1, "n_wafers": 80}, {"value": 175, "growth_rate": 3.5, "stress_MPa": 426.7, "BPD": 13331282.4, "n_wafers": 80}, {"value": 180, "growth_rate": 3.6, "stress_MPa": 438.9, "BPD": 14712704.9, "n_wafers": 80}, {"value": 185, "growth_rate": 3.7, "stress_MPa": 451.1, "BPD": 16193465.7, "n_wafers": 80}, {"value": 190, "growth_rate": 3.8, "stress_MPa": 463.3, "BPD": 17777732.2, "n_wafers": 80}, {"value": 195, "growth_rate": 3.9, "stress_MPa": 475.5, "BPD": 19469728.5, "n_wafers": 80}]}, "wafering": {"n_wafers": 80, "kerf_loss": 30.0, "roughness": 5.951, "epi_ready": false}, "device": {"bfom": {"Si": 1.0, "4H-SiC": 157.9, "GaN": 1462.6}, "devices": {"Si_IGBT": {"eff": 97.44, "P_cond": 20.0, "P_sw": 400.0}, "SiC_MOSFET": {"eff": 99.69, "P_cond": 10.0, "P_sw": 40.0}, "GaN_HEMT": {"eff": 99.86, "P_cond": 12.0, "P_sw": 10.4}}, "aidc": {"total_dc_power_MW": 40.0, "racks": 1000, "power_per_rack_kW": 40, "Si_efficiency_pct": 94.0, "SiC_efficiency_pct": 98.0, "power_savings_kW": 1600.0, "annual_savings_MWh": 14016.0, "annual_cost_savings_usd": 1121280.0, "annual_CO2_reduction_tons": 5466.0, "equivalent_homes": 1335.0}}, "economics": {"energy": {"stages": [{"stage": "feedstock_prep", "energy_kWh": 5, "original_kWh": 5, "cumulative_kWh": 5, "electrified": false, "pct": 1.4}, {"stage": "acid_leaching", "energy_kWh": 10, "original_kWh": 10, "cumulative_kWh": 15, "electrified": false, "pct": 2.9}, {"stage": "halogen_purification", "energy_kWh": 25, "original_kWh": 25, "cumulative_kWh": 40, "electrified": false, "pct": 7.1}, {"stage": "thermal_treatment", "energy_kWh": 20, "original_kWh": 20, "cumulative_kWh": 60, "electrified": false, "pct": 5.7}, {"stage": "acheson_synthesis", "energy_kWh": 180, "original_kWh": 180, "cumulative_kWh": 240, "electrified": false, "pct": 51.4}, {"stage": "sublimation", "energy_kWh": 50, "original_kWh": 50, "cumulative_kWh": 290, "electrified": false, "pct": 14.3}, {"stage": "pvt_growth", "energy_kWh": 40, "original_kWh": 40, "cumulative_kWh": 330, "electrified": false, "pct": 11.4}, {"stage": "wafering_cmp", "energy_kWh": 13, "original_kWh": 13, "cumulative_kWh": 343, "electrified": false, "pct": 3.7}, {"stage": "epitaxy", "energy_kWh": 7, "original_kWh": 7, "cumulative_kWh": 350, "electrified": false, "pct": 2.0}], "total_kWh_per_wafer": 350, "electrified_stages": [], "savings_vs_baseline_pct": 0.0}, "regional": {"Saudi_Arabia": {"cogs": 238.8, "margin": 70.2, "co2": 200.4}, "USA": {"cogs": 319.0, "margin": 60.1, "co2": 144.4}, "EU": {"cogs": 360.0, "margin": 55.0, "co2": 88.4}, "China": {"cogs": 190.75, "margin": 76.2, "co2": 210.9}, "Japan": {"cogs": 376.5, "margin": 52.9, "co2": 165.4}}, "npv": {"npv_M": -73.1, "irr": 7.35, "payback": 9, "yearly": [{"year": 1, "cashflow": 56120000.0, "dcf": 51018182.0, "cumulative_npv": -448981818.0}, {"year": 2, "cashflow": 56120000.0, "dcf": 46380165.0, "cumulative_npv": -402601653.0}, {"year": 3, "cashflow": 56120000.0, "dcf": 42163787.0, "cumulative_npv": -360437866.0}, {"year": 4, "cashflow": 56120000.0, "dcf": 38330715.0, "cumulative_npv": -322107151.0}, {"year": 5, "cashflow": 56120000.0, "dcf": 34846105.0, "cumulative_npv": -287261047.0}, {"year": 6, "cashflow": 56120000.0, "dcf": 31678277.0, "cumulative_npv": -255582770.0}, {"year": 7, "cashflow": 56120000.0, "dcf": 28798434.0, "cumulative_npv": -226784336.0}, {"year": 8, "cashflow": 56120000.0, "dcf": 26180394.0, "cumulative_npv": -200603942.0}, {"year": 9, "cashflow": 56120000.0, "dcf": 23800358.0, "cumulative_npv": -176803583.0}, {"year": 10, "cashflow": 56120000.0, "dcf": 21636689.0, "cumulative_npv": -155166894.0}, {"year": 11, "cashflow": 56120000.0, "dcf": 19669718.0, "cumulative_npv": -135497176.0}, {"year": 12, "cashflow": 56120000.0, "dcf": 17881561.0, "cumulative_npv": -117615615.0}, {"year": 13, "cashflow": 56120000.0, "dcf": 16255965.0, "cumulative_npv": -101359650.0}, {"year": 14, "cashflow": 56120000.0, "dcf": 14778150.0, "cumulative_npv": -86581500.0}, {"year": 15, "cashflow": 56120000.0, "dcf": 13434682.0, "cumulative_npv": -73146818.0}]}}, "impurity_chain": {"Feedstock": {"Fe": 300, "Al": 150, "Ti": 80, "Ca": 200, "V": 50, "Ni": 100, "B": 8, "N": 150, "Si": 2965}, "After Acid": {"Fe": 0.75, "Al": 1.5, "Ti": 1.8, "Ca": 2.0, "V": 1.13, "Ni": 4.0, "B": 4.5, "N": 135.38, "Si": 266.85}, "After Halogen": {"Fe": 0.0, "Al": 0.0, "Ti": 0.0, "Ca": 0.0, "V": 0.0, "Ni": 0.0, "B": 0.0, "N": 0.0, "Si": 0.0}, "After Sublimation": {"Fe": 0.0, "Al": 0.0, "Ti": 0.0, "Ca": 0.0, "V": 0.0, "Ni": 0.0, "B": 0.0, "N": 0.0, "Si": 0.0}}};
+
+// Tab switching
+function showTab(idx) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel'+idx).classList.add('active');
+  document.querySelectorAll('.tab')[idx].classList.add('active');
+
+  // Lazy init charts
+  setTimeout(() => initCharts(idx), 50);
+}
+
+const initialized = {};
+function initCharts(idx) {
+  if (initialized[idx]) return;
+  initialized[idx] = true;
+
+  const colors = ['#F44336','#2196F3','#4CAF50','#FF9800','#9C27B0','#00BCD4','#E91E63','#8BC34A','#FF5722'];
+
+  if (idx === 1) {
+    // Feedstock impurity profile
+    const imp = DATA.feedstock.impurities;
+    new Chart(document.getElementById('chartFeedstock'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(imp),
+        datasets: [{
+          label: 'Concentration (ppm)',
+          data: Object.values(imp),
+          backgroundColor: colors,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, title: { display: true, text: 'Impurity Profile — Calcined Coke', color: '#90CAF9' } },
+        scales: { y: { type: 'logarithmic', ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' }, grid: { display: false } } }
+      }
+    });
+  }
+
+  if (idx === 2) {
+    // Acid leach: before/after
+    const inp = DATA.feedstock.impurities;
+    const out = DATA.acid.final_imp;
+    const elems = Object.keys(inp).filter(e => inp[e] > 0);
+    new Chart(document.getElementById('chartAcid'), {
+      type: 'bar',
+      data: {
+        labels: elems,
+        datasets: [
+          { label: 'Before', data: elems.map(e => inp[e]), backgroundColor: '#FF9800', borderRadius: 4 },
+          { label: 'After', data: elems.map(e => out[e] || 0), backgroundColor: '#4CAF50', borderRadius: 4 },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Element-by-Element Removal (2-stage HCl/HF)', color: '#90CAF9' } },
+        scales: { y: { type: 'logarithmic', ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+  }
+
+  if (idx === 3) {
+    // Halogen: conversion per element
+    const conv = DATA.halogen.conversions;
+    new Chart(document.getElementById('chartHalogen'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(conv),
+        datasets: [{ label: 'Conversion', data: Object.values(conv), backgroundColor: '#009688', borderRadius: 4 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Halogen Purification — Element Conversion (Cl₂, 1800°C)', color: '#90CAF9' } },
+        scales: { y: { max: 1, ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+  }
+
+  if (idx === 5) {
+    // Acheson temperature field
+    const r = DATA.acheson.T_field_r.map(x => (x*100).toFixed(1));
+    const T = DATA.acheson.T_field_T;
+    new Chart(document.getElementById('chartAcheson'), {
+      type: 'line',
+      data: {
+        labels: r,
+        datasets: [{
+          label: 'Temperature (°C)',
+          data: T,
+          borderColor: '#F44336',
+          backgroundColor: 'rgba(244,67,54,0.1)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Radial Temperature Profile — Acheson Furnace', color: '#90CAF9' } },
+        scales: {
+          y: { title: { display: true, text: '°C', color: '#78909C' }, ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } },
+          x: { title: { display: true, text: 'Radius (cm)', color: '#78909C' }, ticks: { color: '#78909C', maxTicksLimit: 10 }, grid: { color: '#1e3a5f' } }
+        }
+      }
+    });
+  }
+
+  if (idx === 6) {
+    // Sublimation multi-pass
+    const passes = DATA.sublimation.passes;
+    const labels = ['Start', ...passes.map(p => 'Pass '+p.pass)];
+    const vals = [DATA.sublimation.initial, ...passes.map(p => p.total)];
+    new Chart(document.getElementById('chartSublimation'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Total Impurity (ppm)',
+          data: vals,
+          borderColor: '#9C27B0',
+          backgroundColor: 'rgba(156,39,176,0.1)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 6,
+          pointBackgroundColor: '#CE93D8',
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Multi-Pass Sublimation Purification', color: '#90CAF9' } },
+        scales: { y: { type: 'logarithmic', ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+  }
+
+  if (idx === 7) {
+    // PVT: growth rate vs BPD trade-off
+    const sw = DATA.pvt.sweep;
+    new Chart(document.getElementById('chartPVT'), {
+      type: 'scatter',
+      data: {
+        datasets: [{
+          label: 'ΔT sweep',
+          data: sw.map(s => ({x: s.growth_rate, y: s.BPD})),
+          backgroundColor: sw.map((s,i) => `hsl(${i*4}, 70%, 60%)`),
+          pointRadius: 5,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Growth Rate vs Defect Density Trade-off', color: '#90CAF9' } },
+        scales: {
+          x: { title: { display: true, text: 'Growth Rate (mm/h)', color: '#78909C' }, ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } },
+          y: { type: 'logarithmic', title: { display: true, text: 'BPD (/cm²)', color: '#78909C' }, ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }
+        }
+      }
+    });
+  }
+
+  if (idx === 9) {
+    // BFOM comparison
+    const bfom = DATA.device.bfom;
+    new Chart(document.getElementById('chartBFOM'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(bfom),
+        datasets: [{ label: 'BFOM ratio to Si', data: Object.values(bfom), backgroundColor: ['#607D8B','#2196F3','#4CAF50'], borderRadius: 6 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Baliga Figure of Merit (ratio to Si)', color: '#90CAF9' } },
+        scales: { y: { ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+
+    // Device efficiency
+    const devs = DATA.device.devices;
+    new Chart(document.getElementById('chartDevices'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(devs),
+        datasets: [
+          { label: 'Conduction (W)', data: Object.values(devs).map(d => d.P_cond), backgroundColor: '#FF9800', borderRadius: 4 },
+          { label: 'Switching (W)', data: Object.values(devs).map(d => d.P_sw), backgroundColor: '#F44336', borderRadius: 4 },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Power Loss Decomposition', color: '#90CAF9' } },
+        scales: { y: { stacked: true, ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { stacked: true, ticks: { color: '#78909C' } } }
+      }
+    });
+  }
+
+  if (idx === 10) {
+    // Energy waterfall
+    const stages = DATA.economics.energy.stages;
+    new Chart(document.getElementById('chartEnergy'), {
+      type: 'bar',
+      data: {
+        labels: stages.map(s => s.stage.replace(/_/g,' ')),
+        datasets: [{ label: 'kWh/wafer', data: stages.map(s => s.energy_kWh),
+          backgroundColor: stages.map((s,i) => colors[i % colors.length]), borderRadius: 4 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Energy Breakdown — '+DATA.economics.energy.total_kWh_per_wafer+' kWh/wafer', color: '#90CAF9' } },
+        scales: { y: { ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C', maxRotation: 45 } } }
+      }
+    });
+
+    // Regional COGS
+    const reg = DATA.economics.regional;
+    new Chart(document.getElementById('chartRegional'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(reg),
+        datasets: [{ label: '$/wafer', data: Object.values(reg).map(r => r.cogs),
+          backgroundColor: ['#4CAF50','#2196F3','#FF9800','#F44336','#9C27B0'], borderRadius: 4 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'COGS by Region', color: '#90CAF9' } },
+        scales: { y: { ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+
+    // NPV
+    const yearly = DATA.economics.npv.yearly;
+    new Chart(document.getElementById('chartNPV'), {
+      type: 'line',
+      data: {
+        labels: yearly.map(y => 'Y'+y.year),
+        datasets: [{
+          label: 'Cumulative NPV ($M)',
+          data: yearly.map(y => (y.cumulative_npv/1e6).toFixed(1)),
+          borderColor: '#2196F3', backgroundColor: 'rgba(33,150,243,0.1)',
+          fill: true, tension: 0.3, pointRadius: 4, pointBackgroundColor: '#64B5F6',
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Cumulative NPV — Saudi Arabia ($500M Fab)', color: '#90CAF9' },
+          annotation: { annotations: { zero: { type: 'line', yMin: 0, yMax: 0, borderColor: '#fff', borderWidth: 1, borderDash: [5,5] } } }
+        },
+        scales: { y: { ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+
+    // CO₂ by region
+    new Chart(document.getElementById('chartCO2'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(reg),
+        datasets: [{ label: 'kg CO₂/wafer', data: Object.values(reg).map(r => r.co2),
+          backgroundColor: ['#66BB6A','#42A5F5','#FFA726','#EF5350','#AB47BC'], borderRadius: 4 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'CO₂ Emissions by Region', color: '#90CAF9' } },
+        scales: { y: { ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+  }
+
+  if (idx === 11) {
+    // Impurity chain total
+    const chain = DATA.impurity_chain;
+    const stageNames = Object.keys(chain);
+    const totals = stageNames.map(s => Object.values(chain[s]).reduce((a,b)=>a+b,0));
+
+    new Chart(document.getElementById('chartImpurity'), {
+      type: 'line',
+      data: {
+        labels: stageNames,
+        datasets: [{
+          label: 'Total Impurity (ppm)',
+          data: totals,
+          borderColor: '#E91E63', backgroundColor: 'rgba(233,30,99,0.1)',
+          fill: true, tension: 0.3,
+          pointRadius: 10, pointBackgroundColor: ['#F44336','#FF9800','#4CAF50','#9C27B0'],
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Total Impurity Through Processing Chain', color: '#90CAF9', font: { size: 16 } } },
+        scales: { y: { type: 'logarithmic', ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+
+    // Element tracking
+    const trackElems = ['Fe','Al','Ti','B','N'];
+    new Chart(document.getElementById('chartElements'), {
+      type: 'line',
+      data: {
+        labels: stageNames,
+        datasets: trackElems.map((elem, i) => ({
+          label: elem,
+          data: stageNames.map(s => chain[s][elem] || 0),
+          borderColor: colors[i],
+          tension: 0.3,
+          pointRadius: 5,
+        }))
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'Element-by-Element Tracking', color: '#90CAF9' } },
+        scales: { y: { type: 'logarithmic', ticks: { color: '#78909C' }, grid: { color: '#1e3a5f' } }, x: { ticks: { color: '#78909C' } } }
+      }
+    });
+  }
+}
+
+// Init overview charts
+initCharts(0);
+</script>
+</body>
+</html>
